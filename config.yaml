@@ -1,0 +1,118 @@
+# Wikimedia ETL Pipeline Configuration
+# Copy to config.local.yaml and customize for your environment
+
+# Wikimedia API settings
+wikimedia:
+  base_url: "https://wikimedia.org/api/rest_v1"
+  user_agent: "wikimedia-etl/0.1.0 (https://github.com/yourusername/wikimedia-etl; your@email.com)"
+  # Rate limits: 200 req/sec for anonymous, higher with registered app
+  rate_limit_per_sec: 100
+  timeout_sec: 30
+  max_retries: 3
+  backoff_factor: 1.5
+
+  # Endpoints to extract (enable/disable as needed)
+  endpoints:
+    pageviews:
+      enabled: true
+      # Top 1000 pages per project per day
+      projects: ["en.wikipedia", "en.wikimedia", "commons.wikimedia"]
+      # Days back to fetch (1 = yesterday, 7 = last week)
+      lookback_days: 7
+    pageviews_per_article:
+      enabled: true
+      articles:
+        - "Main_Page"
+        - "Python_(programming_language)"
+        - "Machine_learning"
+        - "Data_engineering"
+      projects: ["en.wikipedia"]
+      lookback_days: 30
+    edits:
+      enabled: false  # Requires auth, higher rate limits
+      projects: ["en.wikipedia"]
+      lookback_days: 1
+
+# BigQuery settings
+bigquery:
+  project_id: "your-gcp-project-id"
+  dataset_id: "wikimedia_analytics"
+  location: "US"
+  # Table configurations
+  tables:
+    pageviews:
+      table_id: "pageviews_daily"
+      partition_field: "date"
+      cluster_fields: ["project", "access_method", "agent_type"]
+      description: "Daily pageview counts per page per project"
+      schema:
+        - name: "date"
+          type: "DATE"
+          mode: "REQUIRED"
+        - name: "project"
+          type: "STRING"
+          mode: "REQUIRED"
+        - name: "article"
+          type: "STRING"
+          mode: "REQUIRED"
+        - name: "access_method"
+          type: "STRING"
+          mode: "REQUIRED"
+        - name: "agent_type"
+          type: "STRING"
+          mode: "REQUIRED"
+        - name: "views"
+          type: "INT64"
+          mode: "REQUIRED"
+        - name: "rank"
+          type: "INT64"
+          mode: "NULLABLE"
+        - name: "extracted_at"
+          type: "TIMESTAMP"
+          mode: "REQUIRED"
+    pageviews_per_article:
+      table_id: "pageviews_per_article"
+      partition_field: "date"
+      cluster_fields: ["project", "article"]
+      description: "Pageview time series for specific articles"
+      schema:
+        - name: "date"
+          type: "DATE"
+          mode: "REQUIRED"
+        - name: "project"
+          type: "STRING"
+          mode: "REQUIRED"
+        - name: "article"
+          type: "STRING"
+          mode: "REQUIRED"
+        - name: "access_method"
+          type: "STRING"
+          mode: "REQUIRED"
+        - name: "agent_type"
+          type: "STRING"
+          mode: "REQUIRED"
+        - name: "views"
+          type: "INT64"
+          mode: "REQUIRED"
+        - name: "extracted_at"
+          type: "TIMESTAMP"
+          mode: "REQUIRED"
+
+# Pipeline orchestration
+pipeline:
+  # Schedule: cron expression (UTC)
+  schedule: "0 6 * * *"  # Daily at 6 AM UTC
+  catchup: false
+  max_active_runs: 1
+  default_args:
+    retries: 2
+    retry_delay_minutes: 10
+    execution_timeout_hours: 2
+
+# Logging
+logging:
+  level: "INFO"
+  format: "json"  # json or console
+  # Structlog processors
+  add_timestamp: true
+  add_log_level: true
